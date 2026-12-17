@@ -1,5 +1,5 @@
 import { app, globalShortcut, Notification, powerMonitor } from 'electron'
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import type { Store } from '../../persistence/loading-store/store'
@@ -11,7 +11,7 @@ import {
 import type { SttService, SttEvent } from '../../speech/stt-service'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
-import { resolveMacOSComputerUseExecutablePath } from '../macos-native/macos-native-provider-paths'
+import { findMacOSComputerUseExecutable } from '../macos-native/macos-native-provider-paths'
 
 const shortcut = 'Control+Alt+Space'
 const model = 'nemotron-3.5-asr-streaming-0.6b'
@@ -23,12 +23,16 @@ function notify(body: string): void {
   }
 }
 
+function spawnHelper(program: string) {
+  return spawnProcess({ program, args: ['--desktop-voice'], stdio: 'pipe' })
+}
+
 // One shortcut press creates one private microphone pipe. Neither renderer IPC
 // nor text from a web page can inject a command into it.
 class VoiceSession {
   private readonly owner = `desktop-voice-${randomUUID()}`
   private stt?: SttService
-  private child?: ChildProcessWithoutNullStreams
+  private child?: ReturnType<typeof spawnHelper>
   private closed = false
   private readonly startup = setTimeout(() => this.end('音声操作を開始できませんでした'), 60000)
 
@@ -50,7 +54,7 @@ class VoiceSession {
 
   async start(store: Store): Promise<void> {
     assertTeamAllowsComputerUse()
-    const helper = resolveMacOSComputerUseExecutablePath()
+    const helper = await findMacOSComputerUseExecutable()
     if (!helper) {
       this.end('Orca Computer Use が見つかりません')
       return
@@ -97,8 +101,10 @@ class VoiceSession {
   }
 
   private openMicrophone(helper: string): void {
-    const child = spawn(helper, ['--desktop-voice'])
+    const child = spawnHelper(helper)
     this.child = child
+    child.stdout.on('error', () => this.end())
+    child.stderr.on('error', () => this.end())
     child.stderr.resume()
     child.once('error', () => this.end('Orca Computer Use を起動できませんでした'))
     child.stdin.on('error', () => this.end())

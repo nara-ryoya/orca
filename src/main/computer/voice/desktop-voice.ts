@@ -55,6 +55,9 @@ class VoiceSession {
   async start(store: Store): Promise<void> {
     assertTeamAllowsComputerUse()
     const helper = await findMacOSComputerUseExecutable()
+    if (this.closed) {
+      return
+    }
     if (!helper) {
       this.end('Orca Computer Use が見つかりません')
       return
@@ -109,13 +112,10 @@ class VoiceSession {
     child.once('error', () => this.end('Orca Computer Use を起動できませんでした'))
     child.stdin.on('error', () => this.end())
     child.once('exit', (code) => {
-      if (code === 71 || code === 72) {
-        const permission = code === 71 ? 'アクセシビリティ' : 'マイク'
-        this.end(
-          `システム設定の「${
-            permission
-          }」で Orca Computer Use を許可し、もう一度 ⌃⌥Space を押してください`
-        )
+      if (code === 71) {
+        this.end('システム設定で「アクセシビリティ」を許可してください')
+      } else if (code === 72) {
+        this.end('マイクを使用できません。システム設定で入力機器とマイクの許可を確認してください')
       } else {
         this.end(code === 0 ? undefined : 'Orca Computer Use が停止しました')
       }
@@ -144,6 +144,16 @@ class VoiceSession {
   }
 }
 
+let toggle: (() => void) | undefined
+
+export function toggleDesktopVoice(): void {
+  if (toggle) {
+    toggle()
+  } else if (!isBackgroundLaunch()) {
+    notify('起動が終わってから、もう一度お試しください')
+  }
+}
+
 export function registerDesktopVoice(store: Store): void {
   if (
     process.platform !== 'darwin' ||
@@ -154,7 +164,7 @@ export function registerDesktopVoice(store: Store): void {
   }
   let active: VoiceSession | undefined
   const stop = (): void => active?.end()
-  const registered = globalShortcut.register(shortcut, () => {
+  toggle = () => {
     if (active) {
       stop()
       return
@@ -168,16 +178,19 @@ export function registerDesktopVoice(store: Store): void {
       .catch(() =>
         session.end('音声操作を開始できませんでした。音声と Computer Use の設定を確認してください')
       )
-  })
+  }
+  const registered = globalShortcut.register(shortcut, toggleDesktopVoice)
   if (!registered) {
-    notify('⌃⌥Space は別のアプリが使用しています')
-    return
+    notify('⌃⌥Space を登録できません。Orca のアプリメニューから音声操作を開始できます')
   }
   powerMonitor.on('lock-screen', stop)
   powerMonitor.on('suspend', stop)
   app.once('will-quit', () => {
     stop()
-    globalShortcut.unregister(shortcut)
+    toggle = undefined
+    if (registered) {
+      globalShortcut.unregister(shortcut)
+    }
     powerMonitor.off('lock-screen', stop)
     powerMonitor.off('suspend', stop)
   })

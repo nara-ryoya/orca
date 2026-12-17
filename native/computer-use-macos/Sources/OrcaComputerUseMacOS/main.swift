@@ -6081,6 +6081,9 @@ if arguments.first == "--desktop-voice" {
         initialPermission: PermissionKind.parse(arguments.dropFirst().first),
         copy: permissionCopy
     )
+} else if arguments.first == "--desktop-voice-status" {
+    becomeSelfResponsible(required: true)
+    printVoicePermissionStatus()
 } else if arguments.first == "--permission-status" {
     becomeSelfResponsible(required: true)
     printPermissionStatus()

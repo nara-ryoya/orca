@@ -188,21 +188,59 @@ private func listen() {
     withExtendedLifetime((timer, engine)) { NSApp.run() }
 }
 
+private func voiceAccessibilityGranted() -> Bool {
+    PermissionTrustSettling.settle(probe: { AXIsProcessTrusted() }).settled
+}
+
+func printVoicePermissionStatus() {
+    let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+    let status = mic == .authorized ? "granted" : mic == .notDetermined ? "not-requested" : "denied"
+    print("accessibility=\(voiceAccessibilityGranted()) microphone=\(status)")
+}
+
+// Show the actual signed helper the user needs to grant, even when macOS
+// suppresses repeated privacy prompts. A permission change never starts capture.
+@MainActor
+private func explainVoicePermission(accessibility: Bool) -> Never {
+    guard !SessionLockProbe.isLocked() else { exit(0) }
+    let name = Bundle.main.bundleURL.deletingPathExtension().lastPathComponent
+    let permission = accessibility ? "アクセシビリティ" : "マイク"
+    let pane = accessibility ? "Accessibility" : "Microphone"
+    let alert = NSAlert()
+    alert.messageText = "音声操作には「\(permission)」の許可が必要です"
+    alert.informativeText = "システム設定で「\(name)」をオンにしてください。"
+        + (accessibility ? "一覧にない場合は、Finderで選択したアプリを一覧にドラッグしてください。" : "")
+        + "\n\n設定後、Control + Option + Space をもう一度押してください。"
+    alert.addButton(withTitle: "設定を開く")
+    alert.addButton(withTitle: "キャンセル")
+    alert.window.level = .floating
+    NSApp.activate(ignoringOtherApps: true)
+    if alert.runModal() == .alertFirstButtonReturn, !SessionLockProbe.isLocked(),
+       let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") {
+        if accessibility {
+            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        }
+        NSWorkspace.shared.open(url)
+    }
+    exit(0)
+}
+
 @MainActor
 func runDesktopVoice() {
     _ = NSApplication.shared
     NSApp.setActivationPolicy(.accessory)
-    guard AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) else { exit(71) }
+    guard !SessionLockProbe.isLocked() else { exit(0) }
+    guard voiceAccessibilityGranted() else { explainVoicePermission(accessibility: true) }
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized: listen()
     case .notDetermined:
         AVCaptureDevice.requestAccess(for: .audio) { allowed in
             DispatchQueue.main.async {
-                guard allowed else { exit(72) }
+                guard allowed else { explainVoicePermission(accessibility: false) }
                 listen()
             }
         }
         RunLoop.main.run()
-    default: exit(72)
+    default: explainVoicePermission(accessibility: false)
     }
 }

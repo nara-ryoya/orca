@@ -4,9 +4,9 @@ This experimental mode works while Orca is in the background. It uses the frontm
 
 ## Start
 
-1. Complete the [development setup](../../.github/CONTRIBUTING.md#local-setup). Build the native helper with `pnpm build:computer-macos` and launch with `ORCA_DESKTOP_VOICE=1 pnpm dev`.
-2. In Voice settings, download Nemotron 3.5. Allow **Orca Computer Use** in System Settings → Privacy & Security → Accessibility and Microphone when prompted. Press the shortcut again after granting access. The helper uses the default microphone. No screen recording permission is needed for this mode.
-3. Press **Control + Option + Space** from any app. Wait for the listening panel. Speak one command at a time and wait for feedback before continuing. Anyone within microphone range can issue commands.
+1. Complete the [development setup](../../.github/CONTRIBUTING.md#local-setup). Build the native helper with `ORCA_DESKTOP_VOICE=1 pnpm build:computer-macos` and launch with `ORCA_DESKTOP_VOICE=1 pnpm dev`.
+2. In Voice settings, download Nemotron 3.5. Allow **Orca Voice Access** under System Settings → Privacy & Security → Accessibility. Choose the setup button to reveal the signed helper in Finder. Drag that app into the list if missing. The installed Orca app uses a separate permission entry. Press the shortcut again to request microphone access. The helper uses the default microphone. No screen recording permission is needed for this mode.
+3. Press **Control + Option + Space** from any app, or use **Toggle Desktop Voice Control** in the Orca application menu. Wait for the listening panel. Speak one command at a time and wait for feedback before continuing. Anyone within microphone range can issue commands.
 4. Press the shortcut again or say **止めて** to stop. Locking the screen, sleeping, quitting Orca, or three minutes without speech also ends the session.
 
 ## Try it

@@ -6,9 +6,6 @@ import { MACOS_DEPLOYMENT_TARGET } from '../posix/build-provider-exec.mjs'
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 const packagePath = path.join(repoRoot, 'native', 'computer-use-macos')
 const binaryPath = path.join(packagePath, '.build', 'release', 'orca-computer-use-macos')
-const appPath = path.join(packagePath, '.build', 'release', 'Orca Computer Use.app')
-const appExecutablePath = path.join(appPath, 'Contents', 'MacOS', 'orca-computer-use-macos')
-const appIconPath = path.join(appPath, 'Contents', 'Resources', 'AppIcon.icns')
 const entitlementsPath = path.join(
   repoRoot,
   'resources',
@@ -16,7 +13,6 @@ const entitlementsPath = path.join(
   'entitlements.computer-use.mac.plist'
 )
 const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'com.stablyai.orca.computer-use'
-const displayName = 'Orca Computer Use'
 const signingIdentity = resolveSigningIdentity()
 const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
 
@@ -27,7 +23,11 @@ if (process.platform !== 'darwin') {
 assertPackageMatchesDeploymentTarget()
 buildUniversalBinary()
 chmodSync(binaryPath, 0o755)
-createHelperApp()
+createHelperApp('Orca Computer Use', bundleId)
+// Locally signed voice builds need a distinct privacy entry from the installed Orca helper.
+if (process.env.ORCA_DESKTOP_VOICE === '1' && process.env.ORCA_MAC_RELEASE !== '1') {
+  createHelperApp('Orca Voice Access', 'com.stablyai.orca.dev.voice-access')
+}
 
 // Why: the binary's minos comes from Package.swift and the plist floor from
 // MACOS_DEPLOYMENT_TARGET; if they drift, Launch Services rejects the helper (#20418).
@@ -65,14 +65,21 @@ function buildUniversalBinary() {
   run('strip', ['-x', binaryPath])
 }
 
-function createHelperApp() {
+function createHelperApp(displayName, identifier) {
+  const appPath = path.join(packagePath, '.build', 'release', `${displayName}.app`)
+  const appExecutablePath = path.join(appPath, 'Contents', 'MacOS', 'orca-computer-use-macos')
+  const appIconPath = path.join(appPath, 'Contents', 'Resources', 'AppIcon.icns')
   rmSync(appPath, { recursive: true, force: true })
   mkdirSync(path.dirname(appExecutablePath), { recursive: true })
   mkdirSync(path.join(appPath, 'Contents', 'Resources'), { recursive: true })
   copyFileSync(binaryPath, appExecutablePath)
   copyFileSync(path.join(repoRoot, 'resources', 'build', 'icon.icns'), appIconPath)
   chmodSync(appExecutablePath, 0o755)
-  writeFileSync(path.join(appPath, 'Contents', 'Info.plist'), infoPlist(), 'utf8')
+  writeFileSync(
+    path.join(appPath, 'Contents', 'Info.plist'),
+    infoPlist(displayName, identifier),
+    'utf8'
+  )
   const signer = spawnSync('codesign', codesignArgs(signingIdentity, appPath), { stdio: 'inherit' })
   if (signer.signal) {
     process.kill(process.pid, signer.signal)
@@ -122,7 +129,7 @@ function run(command, args) {
   }
 }
 
-function infoPlist() {
+function infoPlist(displayName, identifier) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -132,7 +139,7 @@ function infoPlist() {
   <key>CFBundleExecutable</key>
   <string>orca-computer-use-macos</string>
   <key>CFBundleIdentifier</key>
-  <string>${escapePlist(bundleId)}</string>
+  <string>${escapePlist(identifier)}</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleIconFile</key>
@@ -154,9 +161,9 @@ function infoPlist() {
   <key>NSMicrophoneUsageDescription</key>
   <string>Orca listens for on-device desktop voice commands while you have voice control on.</string>
   <key>NSAccessibilityUsageDescription</key>
-  <string>Orca Computer Use needs Accessibility permission to read and interact with app interfaces when you ask Orca to use apps.</string>
+  <string>${escapePlist(displayName)} needs Accessibility permission to read and interact with app interfaces when you ask Orca to use apps.</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>Orca Computer Use needs Screen Recording permission to capture app windows when you ask Orca to inspect your screen.</string>
+  <string>${escapePlist(displayName)} needs Screen Recording permission to capture app windows when you ask Orca to inspect your screen.</string>
 </dict>
 </plist>
 `

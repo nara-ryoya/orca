@@ -10,6 +10,7 @@ import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-
 import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
+import { desktopVoiceMenuItems } from './desktop-voice-menu'
 import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
 
 const CHECK_FOR_UPDATES_ID = 'check-for-updates'
@@ -123,6 +124,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       labeledAppMenuRole('about', 'menu.about', 'About Orca'),
       checkForUpdatesItem,
       settingsItem,
+      ...desktopVoiceMenuItems(),
       { type: 'separator' },
       labeledAppMenuRole('services', 'menu.services', 'Services'),
       { type: 'separator' },

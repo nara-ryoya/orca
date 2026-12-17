@@ -175,7 +175,9 @@ private func listen() {
     VoiceHUD.shared.display(app: "Orca", transcript: "", status: "音声操作を開始しました", marks: [], numbered: false)
     let timer = DispatchSource.makeTimerSource(queue: session.queue)
     timer.schedule(deadline: .now(), repeating: .milliseconds(900), leeway: .milliseconds(120))
-    timer.setEventHandler { session.poll() }
+    // A non-Sendable dispatch handler inherits listen()'s MainActor isolation
+    // and traps on the first tick of the AX queue.
+    timer.setEventHandler { @Sendable in session.poll() }
     timer.resume()
     DispatchQueue.global().async {
         while let line = readLine() {
@@ -234,7 +236,7 @@ func runDesktopVoice() {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized: listen()
     case .notDetermined:
-        AVCaptureDevice.requestAccess(for: .audio) { allowed in
+        AVCaptureDevice.requestAccess(for: .audio) { @Sendable allowed in
             DispatchQueue.main.async {
                 guard allowed else { explainVoicePermission(accessibility: false) }
                 listen()

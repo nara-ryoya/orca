@@ -120,6 +120,11 @@ export const uiTabAndBrowserCommandsApi = {
     ) => callback(payload)
     return subscribeToIpc('ui:scrollBrowserPage', listener)
   },
+  onBrowserVoiceControl: (callback: (target: BrowserPageCommandTarget) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: BrowserPageCommandTarget) =>
+      callback(target)
+    return subscribeToIpc('ui:browserVoiceControl', listener)
+  },
   onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, target: BrowserPageCommandTarget) =>
       callback(target)

@@ -252,6 +252,7 @@ export function createWebUiApi(): WebUiApi {
     onBrowserHistoryNavigate: () => noopUnsubscribe,
     onBrowserPagePointerDown: () => noopUnsubscribe,
     onZoomBrowserPage: () => noopUnsubscribe,
+    onBrowserVoiceControl: () => noopUnsubscribe,
     onHardReloadBrowserPage: () => noopUnsubscribe,
     onCloseActiveTab: () => noopUnsubscribe,
     onSelectFloatingIndex: () => noopUnsubscribe,

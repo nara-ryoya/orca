@@ -98,6 +98,8 @@ const STATIC_TITLE_COPY = {
   'browser.forward': () => translate('keybindings.title.53ae577e44', 'Go forward in browser'),
   'browser.showHistory': () => translate('keybindings.title.92fad2c21f', 'Show browser history'),
   'browser.reload': () => translate('keybindings.title.67ce6cf5a0', 'Reload browser page'),
+  'browser.voiceControl': () =>
+    translate('keybindings.title.browserVoiceControl', 'Toggle browser voice control'),
   'browser.hardReload': () => translate('keybindings.title.6bd12f3071', 'Hard reload browser page'),
   'browser.focusAddressBar': () =>
     translate('keybindings.title.2f2961bebf', 'Focus browser address bar'),

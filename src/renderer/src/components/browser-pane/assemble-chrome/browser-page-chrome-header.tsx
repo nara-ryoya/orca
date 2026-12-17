@@ -2,6 +2,7 @@ import type { MutableRefObject, RefObject } from 'react'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
+import { useBrowserVoiceControl } from '../voice/use-browser-voice-control'
 import { BrowserPageToolbar } from './browser-page-toolbar'
 import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './feedback/browser-page-chrome-banners'
@@ -72,9 +73,16 @@ export function BrowserPageChromeHeader({
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
+  const voice = useBrowserVoiceControl(
+    browserTab.id,
+    webviewRef,
+    isActive && !isBlankTab && !markupIsActive && grab.state === 'idle',
+    liveBrowserUrl
+  )
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
       <BrowserPageToolbar
+        voiceButton={voice.button}
         browserPageId={browserTab.id}
         workspaceId={workspaceId}
         worktreeId={worktreeId}
@@ -113,6 +121,7 @@ export function BrowserPageChromeHeader({
         currentBrowserUrl={currentBrowserUrl}
         onOpenExternal={resolveOpenExternal(liveBrowserUrl)}
       />
+      {voice.bar}
       <BrowserPageDownloadList
         visibleDownloads={nav.visibleDownloads}
         onOpenDownloadedFile={nav.handleOpenDownloadedFile}

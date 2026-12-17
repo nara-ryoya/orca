@@ -160,6 +160,13 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:showBrowserHistory', { browserPageId: browserTabId })
   } else if (
     page &&
+    !textInputOwnsComposition(input) &&
+    resolveWorkspaceId?.(browserTabId) &&
+    keybindingMatchesAction('browser.voiceControl', input, process.platform, keybindings)
+  ) {
+    renderer.send('ui:browserVoiceControl', { browserPageId: browserTabId })
+  } else if (
+    page &&
     keybindingMatchesAction('browser.hardReload', input, process.platform, keybindings)
   ) {
     // The renderer owns the parked webview used for reload.

@@ -5,6 +5,14 @@ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
 
 export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
+    id: 'browser.voiceControl',
+    title: 'Toggle Browser Voice Control',
+    group: 'Browser',
+    scope: 'browser',
+    searchKeywords: ['browser', 'voice', 'microphone', 'Japanese'],
+    defaultBindings: platformBindings(['Mod+Shift+K'])
+  },
+  {
     id: 'terminal.focusPreviousPane',
     title: 'Focus previous pane',
     group: 'Terminal Panes',

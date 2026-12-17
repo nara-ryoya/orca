@@ -157,21 +157,54 @@ private struct VoiceEvent: Decodable, Sendable {
     let text: String
 }
 
+// Opening a Bluetooth mic can change the route immediately after start().
+// Core Audio stops the engine in that case, without stopping the app.
+@MainActor
+private final class DesktopMicrophone {
+    private let engine = AVAudioEngine()
+    private var tapped = false
+    private var attempts = 0
+
+    func ensureRunning() {
+        if engine.isRunning {
+            attempts = 0
+            return
+        }
+        guard attempts < 5, !SessionLockProbe.isLocked() else { exit(72) }
+        attempts += 1
+        let input = engine.inputNode
+        if tapped {
+            input.removeTap(onBus: 0)
+            tapped = false
+        }
+        let format = input.outputFormat(forBus: 0)
+        guard format.channelCount > 0, format.sampleRate > 0, format.commonFormat == .pcmFormatFloat32 else { return }
+        input.installTap(onBus: 0, bufferSize: 2048, format: nil) { @Sendable buffer, _ in
+            guard let channel = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+            let count = Int(buffer.frameLength)
+            let samples: Data
+            if buffer.stride == 1 {
+                samples = Data(bytes: channel, count: count * MemoryLayout<Float>.size)
+            } else {
+                let mono = (0..<count).map { channel[$0 * buffer.stride] }
+                samples = mono.withUnsafeBytes { Data($0) }
+            }
+            let line = "\(Int(buffer.format.sampleRate)) \(samples.base64EncodedString())\n"
+            do { try FileHandle.standardOutput.write(contentsOf: Data(line.utf8)) } catch { exit(0) }
+        }
+        tapped = true
+        do { try engine.start() } catch { engine.stop() }
+    }
+}
+
 @MainActor
 private func listen() {
     let session = DesktopSession()
-    let engine = AVAudioEngine()
-    let input = engine.inputNode
-    let format = input.outputFormat(forBus: 0)
-    guard format.channelCount > 0, format.sampleRate > 0, format.commonFormat == .pcmFormatFloat32 else { exit(72) }
-    let rate = Int(format.sampleRate)
-    input.installTap(onBus: 0, bufferSize: 2048, format: nil) { @Sendable buffer, _ in
-        guard let channel = buffer.floatChannelData?[0], buffer.stride == 1 else { return }
-        let samples = Data(bytes: channel, count: Int(buffer.frameLength) * MemoryLayout<Float>.size)
-        let line = "\(rate) \(samples.base64EncodedString())\n"
-        do { try FileHandle.standardOutput.write(contentsOf: Data(line.utf8)) } catch { exit(0) }
+    let microphone = DesktopMicrophone()
+    microphone.ensureRunning()
+    let audioTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { @Sendable _ in
+        Task { @MainActor in microphone.ensureRunning() }
     }
-    do { try engine.start() } catch { exit(72) }
     VoiceHUD.shared.display(app: "Orca", transcript: "", status: "音声操作を開始しました", marks: [], numbered: false)
     let timer = DispatchSource.makeTimerSource(queue: session.queue)
     timer.schedule(deadline: .now(), repeating: .milliseconds(900), leeway: .milliseconds(120))
@@ -187,7 +220,7 @@ private func listen() {
         }
         exit(0)
     }
-    withExtendedLifetime((timer, engine)) { NSApp.run() }
+    withExtendedLifetime((timer, audioTimer)) { NSApp.run() }
 }
 
 private func voiceAccessibilityGranted() -> Bool {

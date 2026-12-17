@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react'
 import { Mic, Square } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { openVoiceSettings } from '@/components/dictation/dictation-toasts'
@@ -16,6 +17,7 @@ export function useBrowserVoiceControl(
   active: boolean,
   url: string
 ) {
+  const t = useTranslate()
   const [listeningPage, setListeningPage] = useState<string | null>(null)
   const voice = useAppStoreKey('settings', (s) => s?.voice)
   const idle = useAppStoreKey('dictationState') === 'idle'
@@ -34,17 +36,23 @@ export function useBrowserVoiceControl(
       return stop()
     }
     if (!idle) {
-      toast.info('音声入力を終了してからお試しください')
+      toast.info(t('browser.voiceControl.busy', 'Finish dictation before starting voice control.'))
       return
     }
     if (!configured) {
-      toast.info('音声入力を有効にして、Nemotron 3.5 と日本語を選んでください', {
-        action: { label: '音声設定', onClick: openVoiceSettings }
-      })
+      toast.info(
+        t('browser.voiceControl.setup', 'Enable dictation and select Nemotron 3.5 and Japanese.'),
+        {
+          action: {
+            label: t('browser.voiceControl.settings', 'Voice settings'),
+            onClick: openVoiceSettings
+          }
+        }
+      )
       return
     }
     setListeningPage(pageId)
-  }, [configured, idle, listening, pageId, stop])
+  }, [configured, idle, listening, pageId, stop, t])
   useEffect(() => {
     if (!enabled) {
       return
@@ -76,7 +84,9 @@ export function useBrowserVoiceControl(
       removeAppKeyListener('keydown', onKey)
     }
   }, [enabled, keys, listening, pageId, stop, toggle])
-  const label = listening ? '音声操作を停止' : '日本語でブラウザを操作'
+  const label = listening
+    ? t('browser.voiceControl.stop', 'Stop voice control')
+    : t('browser.voiceControl.start', 'Control the browser in Japanese')
   return {
     button: enabled ? (
       <Button
@@ -94,9 +104,9 @@ export function useBrowserVoiceControl(
     bar:
       listening && voice ? (
         <BrowserVoiceBar key={pageId} webview={webview} voice={voice} stop={stop}>
-          <Button size="xs" variant="secondary" onClick={stop} aria-label="音声操作を停止">
+          <Button size="xs" variant="secondary" onClick={stop} aria-label={label}>
             <Square className="size-3" />
-            停止
+            {t('browser.voiceControl.stopButton', 'Stop')}
           </Button>
         </BrowserVoiceBar>
       ) : null

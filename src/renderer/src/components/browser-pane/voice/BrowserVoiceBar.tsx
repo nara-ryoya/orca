@@ -1,6 +1,7 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useEffect, useState, type RefObject, type ReactNode } from 'react'
 import { AudioLines } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { openVoiceSettings, showSpeechErrorToast } from '@/components/dictation/dictation-toasts'
@@ -26,8 +27,9 @@ export function BrowserVoiceBar({
   stop: () => void
   children: ReactNode
 }) {
+  const t = useTranslate()
   const [transcript, setTranscript] = useState('')
-  const [status, setStatus] = useState('準備中…')
+  const [status, setStatus] = useState(t('browser.voiceControl.preparing', 'Starting…'))
   const { start, stop: release, flushBufferedAudio } = useAudioCapture()
   const { microphoneDeviceId, microphoneDeviceLabel } = voice
   useEffect(() => {
@@ -73,10 +75,35 @@ export function BrowserVoiceBar({
         return
       }
       const message: unknown = event.args[1]
-      if (message === 'stop') {
-        end()
-      } else if (typeof message === 'string') {
-        setStatus(message)
+      const name =
+        typeof event.args[2] === 'string'
+          ? event.args[2]
+          : t('browser.voiceControl.field', 'Text field')
+      switch (message) {
+        case 'stop':
+          return end()
+        case 'highlight':
+          return setStatus(name)
+        case 'clicked':
+          return setStatus(t('browser.voiceControl.clicked', 'Clicked {{name}}', { name }))
+        case 'up':
+          return setStatus(t('browser.voiceControl.up', 'Scrolled up'))
+        case 'down':
+          return setStatus(t('browser.voiceControl.down', 'Scrolled down'))
+        case 'missing':
+          return setStatus(t('browser.voiceControl.missing', 'No visible match'))
+        case 'multiple':
+          return setStatus(t('browser.voiceControl.multiple', 'Multiple controls have this name'))
+        case 'manual':
+          return setStatus(t('browser.voiceControl.manual', 'Use this control manually.'))
+        case 'selectField':
+          return setStatus(t('browser.voiceControl.selectField', 'Specify a text field.'))
+        case 'nonempty':
+          return setStatus(t('browser.voiceControl.nonempty', 'The field already contains text.'))
+        case 'failed':
+          return setStatus(t('browser.voiceControl.failed', 'Could not enter text'))
+        case 'filled':
+          return setStatus(t('browser.voiceControl.filled', 'Text entered'))
       }
     }
     const listen = (id: string, text: string, partial: boolean): void => {
@@ -90,7 +117,11 @@ export function BrowserVoiceBar({
       const command = parseVoiceCommand(text, partial)
       if (!command) {
         send({ kind: 'clear' })
-        setStatus(partial ? '認識中…' : 'もう一度お話しください')
+        setStatus(
+          partial
+            ? t('browser.voiceControl.recognizing', 'Recognizing…')
+            : t('browser.voiceControl.retry', 'Please repeat the command.')
+        )
       } else if (command.kind === 'stop') {
         end()
       } else if (command.kind === 'back') {
@@ -98,7 +129,7 @@ export function BrowserVoiceBar({
           end()
           issueBrowserGuestNavigation(guest, (g) => g.goBack())
         } else {
-          setStatus('前のページはありません')
+          setStatus(t('browser.voiceControl.noHistory', 'No previous page'))
         }
       } else {
         send(command)
@@ -125,8 +156,11 @@ export function BrowserVoiceBar({
         return
       }
       if (!models.some((m) => m.id === VOICE_MODEL && m.status === 'ready' && !m.needsUpdate)) {
-        toast.info('音声設定から Nemotron 3.5 をダウンロードしてください', {
-          action: { label: '音声設定', onClick: openVoiceSettings }
+        toast.info(t('browser.voiceControl.download', 'Download Nemotron 3.5 in Voice settings.'), {
+          action: {
+            label: t('browser.voiceControl.settings', 'Voice settings'),
+            onClick: openVoiceSettings
+          }
         })
         end()
         return
@@ -148,7 +182,7 @@ export function BrowserVoiceBar({
         await speech.cancelDictation(session)
         return
       }
-      setStatus('聞き取り中')
+      setStatus(t('browser.voiceControl.listening', 'Listening'))
       await flushBufferedAudio()
     }
     guest.addEventListener('ipc-message', receive)
@@ -173,7 +207,16 @@ export function BrowserVoiceBar({
       document.removeEventListener('visibilitychange', end)
       dispose()
     }
-  }, [webview, stop, start, release, flushBufferedAudio, microphoneDeviceId, microphoneDeviceLabel])
+  }, [
+    webview,
+    stop,
+    start,
+    release,
+    flushBufferedAudio,
+    microphoneDeviceId,
+    microphoneDeviceLabel,
+    t
+  ])
   return (
     <div className="flex items-center gap-2 border-b bg-muted px-3 py-1 text-xs text-foreground">
       <AudioLines aria-hidden className="size-4 shrink-0" />
@@ -181,7 +224,8 @@ export function BrowserVoiceBar({
         {status}
       </span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
-        {transcript || '「下にスクロール」「詳細を押して」「止めて」'}
+        {transcript ||
+          t('browser.voiceControl.hint', 'Try “下にスクロール”, “詳細を押して” or “止めて”')}
       </span>
       {children}
     </div>

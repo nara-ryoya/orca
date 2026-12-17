@@ -79,7 +79,8 @@ export function installBrowserVoice(ipc: Pick<IpcRenderer, 'on' | 'sendToHost'>)
   let session: string | null = null
   let selected: { element: HTMLElement; name: string } | null = null
   let ring: Animation | undefined
-  const report = (message: string): void => ipc.sendToHost(VOICE_RESPONSE, session, message)
+  const report = (message: string, name?: string): void =>
+    ipc.sendToHost(VOICE_RESPONSE, session, message, name)
   function clear(): void {
     ring?.cancel()
     selected = null
@@ -121,7 +122,7 @@ export function installBrowserVoice(ipc: Pick<IpcRenderer, 'on' | 'sendToHost'>)
     if (command.kind === 'scroll') {
       clear()
       window.scrollBy({ top: innerHeight * command.pages, behavior: 'instant' })
-      return report(command.pages > 0 ? '下にスクロールしました' : '上にスクロールしました')
+      return report(command.pages > 0 ? 'down' : 'up')
     }
     if (!('target' in command)) {
       return
@@ -148,19 +149,19 @@ export function installBrowserVoice(ipc: Pick<IpcRenderer, 'on' | 'sendToHost'>)
     }
     const el = matches[0]
     if (!el) {
-      return report('画面内に対象が見つかりません')
+      return report('missing')
     }
     if (matches.length !== 1) {
-      return report('同じ名前の候補が複数あります')
+      return report('multiple')
     }
     if (blocked(el)) {
-      return report('この操作は手動で行ってください')
+      return report('manual')
     }
     if (
       command.kind !== 'highlight' &&
       /(^|\.)(slack\.com|mail\.google\.com)$/iu.test(location.hostname)
     ) {
-      return report('この操作は手動で行ってください')
+      return report('manual')
     }
     selected = { element: el, name: names(el)[0] }
     ring = el.animate(
@@ -170,30 +171,30 @@ export function installBrowserVoice(ipc: Pick<IpcRenderer, 'on' | 'sendToHost'>)
       ],
       { duration: command.kind === 'highlight' ? 10000 : 800 }
     )
-    const name = names(el)[0]?.slice(0, 50) ?? '入力欄'
+    const name = names(el)[0]?.slice(0, 50)
     if (command.kind === 'highlight') {
-      return report(name)
+      return report('highlight', name)
     }
     selected = null
     if (command.kind === 'click') {
       el.click()
-      return report(`${name}を押しました`)
+      return report('clicked', name)
     }
     if (command.kind !== 'fill' || !field(el)) {
-      return report('入力欄を指定してください')
+      return report('selectField')
     }
     if (el.value) {
-      return report('入力済みの内容は上書きできません')
+      return report('nonempty')
     }
     el.focus({ preventScroll: true })
     if (document.activeElement !== el || !available(el) || !field(el) || blocked(el) || el.value) {
-      return report('入力できません')
+      return report('failed')
     }
     el.value = command.text
     el.dispatchEvent(
       new InputEvent('input', { bubbles: true, inputType: 'insertText', data: command.text })
     )
     el.dispatchEvent(new Event('change', { bubbles: true }))
-    report('入力しました')
+    report('filled')
   })
 }

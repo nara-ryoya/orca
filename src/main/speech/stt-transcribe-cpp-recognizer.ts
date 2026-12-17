@@ -222,6 +222,16 @@ export async function createTranscribeCppRecognizer(
     if (canceled.has(streamId)) {
       return
     }
+    // Start a fresh decoder at a command boundary. Long-lived Nemotron streams can
+    // otherwise drop the start of a short follow-up while carrying over context.
+    if (streamId.startsWith('command-') && live.heardVoice) {
+      notePendingSpeech(streamId, stream, true)
+      if (live.commandEnded) {
+        await endLive(streamId, stream)
+        notePendingSpeech(streamId, stream, false)
+        return
+      }
+    }
     if (update?.type === 'partial') {
       post({ type: 'partial', streamId, text: update.text })
     } else if (update) {

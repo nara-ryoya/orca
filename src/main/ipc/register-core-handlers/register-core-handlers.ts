@@ -258,6 +258,10 @@ export async function registerCoreHandlers(
     })
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
+    if (process.platform === 'darwin' && process.env.ORCA_DESKTOP_VOICE === '1') {
+      const { registerDesktopVoice } = await import('../../computer/voice/desktop-voice')
+      registerDesktopVoice(store)
+    }
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )

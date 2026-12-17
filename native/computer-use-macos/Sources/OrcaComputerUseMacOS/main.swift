@@ -156,6 +156,8 @@ final class ElementRecord {
     let actions: [String]
     let signature: String
     let disabled: Bool
+    var voiceLabel = ""
+    var voiceRole = ""
 
     init(index: Int, element: AXUIElement, localFrame: CGRect?, actions: [String], signature: String, disabled: Bool) {
         self.index = index
@@ -3232,6 +3234,8 @@ private final class TreeRenderer {
             signature: elementSignature(node),
             disabled: traits.contains("disabled")
         )
+        records[index]?.voiceRole = role
+        records[index]?.voiceLabel = linkText ?? name ?? ""
         if let focused, CFEqual(focused, element) {
             focusedElementId = index
             focusedSummary = line
@@ -5636,7 +5640,10 @@ private let requiredPeerTeamIdentifier: String? = {
 private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
     var token = auditToken
     let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
-    let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
+    return isSignedBySameTeam(attributes: [kSecGuestAttributeAudit as String: tokenData] as CFDictionary, expectedTeamId: expectedTeamId)
+}
+
+private func isSignedBySameTeam(attributes: CFDictionary, expectedTeamId: String) -> Bool {
     var guestCode: SecCode?
     guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
           let guestCode,
@@ -5961,13 +5968,92 @@ private func writeAll(_ data: Data, to fd: Int32) -> Bool {
     }
 }
 
+// Voice never restores a window. Check the user's current focus again at delivery.
+extension Provider {
+    func voiceSnapshot() throws -> Snapshot? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let snapshot = try observe(params: ["app": .string("pid:\(app.processIdentifier)"), "noScreenshot": .bool(true)])
+        guard snapshot.windowVisibility == .onScreen, isTargetWindowFocused(snapshot) else { return nil }
+        return snapshot
+    }
+
+    func openVoiceApp(_ query: String) throws {
+        guard !query.contains("/"), !query.contains(":") else { throw ProviderError.coded("invalid_argument", "app") }
+        let key = DesktopVoiceCommand.normalized(query)
+        let matches = listApps().filter {
+            DesktopVoiceCommand.normalized($0.name) == key || $0.bundleId == query
+        }
+        if matches.count == 1, let app = matches.first {
+            try rejectBlockedApp(app)
+            guard app.app.activate(options: []) else { throw ProviderError.coded("unavailable", "activation") }
+            return
+        }
+        guard matches.isEmpty else { throw ProviderError.coded("ambiguous", "app") }
+        _ = try launchApp(params: ["app": .string(query), "activate": .bool(true)])
+    }
+
+    func performVoice(_ command: DesktopVoiceCommand, snapshot: Snapshot, target: Int?) throws {
+        let manual = ProviderError.coded("manual", "manual")
+        let params: [String: JSONValue] = ["restoreWindow": .bool(true)]
+        guard snapshot.app.app.isActive, isTargetWindowFocused(snapshot) else { throw manual }
+        let focused = focusedElement(appElement: AXUIElementCreateApplication(snapshot.app.pid))
+        if let focused, AXSnapshotReader().isSecureTextElement(focused) { throw manual }
+        if let bundle = snapshot.app.bundleId, ["com.apple.Terminal", "com.googlecode.iterm2", "com.apple.SecurityAgent", "com.apple.systempreferences"].contains(bundle) {
+            throw manual
+        }
+        switch command {
+        case .press:
+            guard let target, let record = snapshot.elements[target], !record.disabled,
+                  record.actions.contains("AXPress"), isTargetWindowFocused(snapshot),
+                  AXUIElementPerformAction(record.element, kAXPressAction as CFString) == .success else { throw manual }
+        case let .scroll(direction):
+            let bounds = snapshot.windowBounds
+            let cursor = CGEvent(source: nil)?.location ?? .zero
+            let point = bounds.contains(cursor) ? cursor : CGPoint(x: bounds.midX, y: bounds.midY)
+            try scrollPointer(at: point, direction: direction, pages: 0.75, snapshot: snapshot, params: params)
+        case .enter, .key("cmd+v"):
+            guard let focused, let record = focusedRecord(snapshot), CFEqual(record.element, focused),
+                  ["AXTextField", "AXTextArea", "AXComboBox"].contains(record.voiceRole),
+                  !isFileNameField(focused), isTargetWindowFocused(snapshot) else { throw manual }
+            if case let .enter(text) = command {
+                if try TextInput.replaceSelection(focused, with: text) == nil {
+                    try deliverKeys(try BackgroundInputTransport.textEvents(text), snapshot: snapshot, params: params)
+                }
+            } else {
+                try deliverKeys(try Input.keyEvents("cmd+v"), snapshot: snapshot, params: params)
+            }
+        case let .finder(key):
+            guard snapshot.app.bundleId == "com.apple.finder" else { throw manual }
+            try deliverKeys(try Input.keyEvents(key), snapshot: snapshot, params: params)
+        case .newNote:
+            guard snapshot.app.bundleId == "com.apple.Notes" else { throw manual }
+            try deliverKeys(try Input.keyEvents("cmd+n"), snapshot: snapshot, params: params)
+        case let .key(key):
+            try deliverKeys(try Input.keyEvents(key), snapshot: snapshot, params: params)
+        default:
+            throw manual
+        }
+    }
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> String? in
     let valueIndex = index + 1
     return valueIndex < arguments.count ? arguments[valueIndex] : nil
 }
 let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
-if arguments.first == "--agent" {
+if arguments.first == "--desktop-voice" {
+    let parent = getppid()
+    guard ProcessInfo.processInfo.environment["ORCA_BACKGROUND_LAUNCH"] != "1",
+          ProcessInfo.processInfo.environment["ORCA_DESKTOP_VOICE"] == "1",
+          parent > 1, isTrustedOrcaApplication(parent) else { exit(64) }
+    if let team = requiredPeerTeamIdentifier {
+        let attributes = [kSecGuestAttributePid as String: NSNumber(value: parent)] as CFDictionary
+        guard isSignedBySameTeam(attributes: attributes, expectedTeamId: team), getppid() == parent else { exit(64) }
+    }
+    becomeSelfResponsible(required: true)
+    runDesktopVoice()
+} else if arguments.first == "--agent" {
     guard arguments.count >= 2 else {
         fputs("usage: orca-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
         exit(2)

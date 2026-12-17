@@ -1,5 +1,7 @@
 # Japanese voice control for the embedded browser
 
+For other Mac apps, see [desktop voice control](desktop-voice-control.md).
+
 This fork uses Orca's local Nemotron 3.5 model. Follow the [development setup](../../.github/CONTRIBUTING.md#local-setup) and run `pnpm dev`. Under Settings → Voice, enable dictation, download and select **Nemotron 3.5**, and choose Japanese. Allow microphone access when prompted.
 
 Open an HTTP or HTTPS page in the desktop's embedded browser. Click the microphone in the address bar or press **Cmd+Shift+K** on macOS (**Ctrl+Shift+K** on Windows and Linux). The shortcut is configurable under Browser. Wait for the listening indicator. Say one command at a time and pause for the result.

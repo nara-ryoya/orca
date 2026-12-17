@@ -151,6 +151,8 @@ function infoPlist() {
   <string>${MACOS_DEPLOYMENT_TARGET}</string>
   <key>LSUIElement</key>
   <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Orca listens for on-device desktop voice commands while you have voice control on.</string>
   <key>NSAccessibilityUsageDescription</key>
   <string>Orca Computer Use needs Accessibility permission to read and interact with app interfaces when you ask Orca to use apps.</string>
   <key>NSScreenCaptureUsageDescription</key>

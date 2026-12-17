@@ -69,7 +69,7 @@ export async function startSttDictation(
 
   const session: SttSession = {
     owner,
-    streamId: String(state.nextStreamId++),
+    streamId: (owner.startsWith('desktop-voice-') ? 'command-' : '') + String(state.nextStreamId++),
     sink,
     config,
     modelId,

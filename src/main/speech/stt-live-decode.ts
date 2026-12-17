@@ -29,6 +29,15 @@ export class LiveDecode {
   private changedAtMs = 0
   /** Silero frames of silence at the end of the audio so far. */
   private silentFrames = 0
+  private voicedFrames = 0
+
+  get heardVoice(): boolean {
+    return this.voicedFrames >= this.pauseFrames && !!this.silero
+  }
+
+  get commandEnded(): boolean {
+    return this.heardVoice && this.silentFrames >= 4 * this.pauseFrames
+  }
 
   private readonly pauseFrames: number
 
@@ -91,6 +100,7 @@ export class LiveDecode {
 
   /** Ends the native stream, returning its uncommitted text, or null when none was running; the next feed starts another. */
   async end(finalize: boolean): Promise<string | null> {
+    this.voicedFrames = 0
     const native = this.native
     if (!native) {
       return null
@@ -111,6 +121,9 @@ export class LiveDecode {
     try {
       for (const probability of (await this.silero?.vad.streamFeed(samples))?.probs ?? []) {
         this.silentFrames = probability < SILENCE_PROBABILITY ? this.silentFrames + 1 : 0
+        if (this.silentFrames === 0) {
+          this.voicedFrames++
+        }
       }
     } catch (error) {
       // Optional, as for pause-cut dictation: without it the stream restarts only at the hard bound.
@@ -120,6 +133,7 @@ export class LiveDecode {
   }
 
   reset(): void {
+    this.voicedFrames = 0
     this.native?.reset()
     this.native = null
   }

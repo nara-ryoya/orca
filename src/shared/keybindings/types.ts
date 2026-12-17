@@ -90,6 +90,7 @@ export type KeybindingActionId =
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'
+  | 'browser.voiceControl'
   | 'browser.hardReload'
   | 'browser.focusAddressBar'
   | 'browser.showHistory'

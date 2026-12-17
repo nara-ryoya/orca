@@ -178,6 +178,7 @@ export type UiCommandEventApi = {
   onScrollBrowserPage?: (
     callback: (event: { browserPageId: string; deltaX: number; deltaY: number }) => void
   ) => () => void
+  onBrowserVoiceControl: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void) => () => void

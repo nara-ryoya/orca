@@ -48,6 +48,7 @@ import type {
 
 /** Binds the shared browser chrome to a browsing page: an editable address bar and session tools. */
 export function BrowserPageToolbar({
+  voiceButton,
   browserPageId,
   workspaceId,
   worktreeId,
@@ -86,6 +87,7 @@ export function BrowserPageToolbar({
   currentBrowserUrl,
   onOpenExternal
 }: {
+  voiceButton: React.ReactNode
   browserPageId: string
   workspaceId: string
   worktreeId: string
@@ -193,6 +195,7 @@ export function BrowserPageToolbar({
           leadingIcon={<SshEgressIndicator worktreeId={worktreeId} />}
           trailing={
             <>
+              {voiceButton}
               <BrowserPasswordSaveButton browserPageId={browserPageId} isActive={isActive} />
               <BrowserPageStateChips
                 browserPageId={browserPageId}

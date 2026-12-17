@@ -16,7 +16,7 @@ export function useBrowserVoiceControl(
   active: boolean,
   url: string
 ) {
-  const [listening, setListening] = useState(false)
+  const [listeningPage, setListeningPage] = useState<string | null>(null)
   const voice = useAppStoreKey('settings', (s) => s?.voice)
   const idle = useAppStoreKey('dictationState') === 'idle'
   const keys = useAppStoreKey('keybindings')
@@ -24,7 +24,11 @@ export function useBrowserVoiceControl(
   const enabled = active && /^https?:\/\//iu.test(url)
   const configured =
     voice?.enabled && voice.sttModel === VOICE_MODEL && voice.dictationLanguage === 'ja'
-  const stop = useCallback(() => setListening(false), [])
+  const listening = listeningPage === pageId && enabled && idle && configured
+  if (listeningPage !== null && !listening) {
+    setListeningPage(null)
+  }
+  const stop = useCallback(() => setListeningPage(null), [])
   const toggle = useCallback(() => {
     if (listening) {
       return stop()
@@ -39,13 +43,8 @@ export function useBrowserVoiceControl(
       })
       return
     }
-    setListening(true)
-  }, [configured, idle, listening, stop])
-  useEffect(() => {
-    if (!enabled || !idle || !configured) {
-      stop()
-    }
-  }, [enabled, idle, configured, stop])
+    setListeningPage(pageId)
+  }, [configured, idle, listening, pageId, stop])
   useEffect(() => {
     if (!enabled) {
       return
@@ -93,7 +92,7 @@ export function useBrowserVoiceControl(
       </Button>
     ) : null,
     bar:
-      listening && enabled && idle && configured ? (
+      listening && voice ? (
         <BrowserVoiceBar key={pageId} webview={webview} voice={voice} stop={stop}>
           <Button size="xs" variant="secondary" onClick={stop} aria-label="音声操作を停止">
             <Square className="size-3" />
